@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather App</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #4facfe, #00f2fe);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            width: 350px;
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0px 0px 20px rgba(0,0,0,0.15);
+        }
+
+        input {
+            width: 80%;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid gray;
+            margin-bottom: 10px;
+            outline: none;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            background: #4facfe;
+            color: white;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .weather-box {
+            margin-top: 15px;
+            font-size: 18px;
+            min-height: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        img { width: 80px; }
+
+        .small { font-size: 13px; color: #666; }
+
+        @media (max-width: 420px) {
+            .container { width: 100%; padding: 16px; }
+            img { width: 64px; }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container" role="main">
+        <h2>Weather Forecast App</h2>
+
+        <div>
+            <label for="city" class="small">City name</label><br>
+            <input id="city" type="text" placeholder="Enter city name" aria-label="City name">
+            <button id="getWeatherBtn" type="button">Get Weather</button>
+            <button id="runDemoBtn" type="button" style="margin-left:8px;background:#7bd389;color:#004d00">Run Demo</button>
+        </div>
+
+        <div class="weather-box" id="result" aria-live="polite"></div>
+
+        <p class="small">Replace <code>YOUR_API_KEY</code> in the script with your OpenWeatherMap API key.</p>
+    </div>
+
+    <script>
+        (function () {
+            const input = document.getElementById('city');
+            const btn = document.getElementById('getWeatherBtn');
+            const result = document.getElementById('result');
+
+            btn.addEventListener('click', () => getWeather());
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') getWeather();
+            });
+
+            function showMessage(msg, isError = false) {
+                result.innerHTML = `<div style="color:${isError ? '#b00020' : '#000'}">${msg}</div>`;
+            }
+
+            function renderWeather(data) {
+                const name = data.name || '';
+                const country = (data.sys && data.sys.country) ? `, ${data.sys.country}` : '';
+                const temp = (data.main && data.main.temp !== undefined) ? `${data.main.temp} °C` : 'N/A';
+                const weatherMain = (data.weather && data.weather[0] && data.weather[0].main) ? data.weather[0].main : '';
+                const humidity = (data.main && data.main.humidity !== undefined) ? `${data.main.humidity}%` : 'N/A';
+                const wind = (data.wind && data.wind.speed !== undefined) ? `${data.wind.speed} m/s` : 'N/A';
+                const icon = (data.weather && data.weather[0] && data.weather[0].icon) ? data.weather[0].icon : null;
+
+                result.innerHTML = `
+                    <h3>${escapeHtml(name)}${escapeHtml(country)}</h3>
+                    ${icon ? `<img src="https://openweathermap.org/img/wn/${icon}@2x.png" alt="${escapeHtml(weatherMain)}">` : ''}
+                    <p><b>Temperature:</b> ${escapeHtml(temp)}</p>
+                    <p><b>Weather:</b> ${escapeHtml(weatherMain)}</p>
+                    <p><b>Humidity:</b> ${escapeHtml(humidity)}</p>
+                    <p><b>Wind Speed:</b> ${escapeHtml(wind)}</p>
+                    <div class="small">Last updated: ${new Date().toLocaleTimeString()}</div>
+                `;
+            }
+
+            function escapeHtml(s) {
+                if (!s && s !== 0) return '';
+                return String(s)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            async function getWeather() {
+                const city = input.value.trim();
+
+                if (!city) {
+                    showMessage('Please enter a city name!', true);
+                    input.focus();
+                    return;
+                }
+
+                    // TODO: Replace with your OpenWeatherMap API key
+                    const API_KEY = 'YOUR_API_KEY';
+                    // If user hasn't set an API key, instruct them — but allow demo mode using the 'Run Demo' button.
+                    if (!API_KEY || API_KEY === 'YOUR_API_KEY') {
+                        showMessage('No API key set — click "Run Demo" to view a sample result.', true);
+                        return;
+                    }
+
+                const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric`;
+
+                btn.disabled = true;
+                showMessage('Loading...');
+
+                try {
+                    const resp = await fetch(url);
+                    // attempt to parse JSON body, if any
+                    let data = null;
+                    try { data = await resp.json(); } catch (e) { /* ignore parse error */ }
+
+                    if (!resp.ok) {
+                        const apiMsg = data && data.message ? data.message : resp.statusText || 'Unknown error';
+                        if (resp.status === 401 || resp.status === 403) {
+                            showMessage('Authentication error: ' + apiMsg + ' — check your API key or click "Run Demo".', true);
+                        } else if (resp.status === 404) {
+                            showMessage('City not found!', true);
+                        } else {
+                            showMessage('Error fetching weather data: ' + apiMsg + ' (' + resp.status + ')', true);
+                        }
+                        console.error('Weather API error', resp.status, data);
+                        return;
+                    }
+
+                    if (!data) {
+                        showMessage('Received empty response from weather service.', true);
+                        console.error('Empty JSON response', resp);
+                        return;
+                    }
+
+                    renderWeather(data);
+                } catch (err) {
+                    showMessage('Network error — please check your connection.', true);
+                    console.error('Fetch error', err);
+                } finally {
+                    btn.disabled = false;
+                }
+            }
+
+                // --- Demo mode: built-in sample data so the UI can be previewed without an API key ---
+                const demoData = {
+                    coord: { lon: -0.13, lat: 51.51 },
+                    weather: [{ id: 803, main: 'Clouds', description: 'broken clouds', icon: '04d' }],
+                    base: 'stations',
+                    main: { temp: 14.5, feels_like: 13.8, temp_min: 13, temp_max: 16, pressure: 1012, humidity: 72 },
+                    visibility: 10000,
+                    wind: { speed: 3.6, deg: 210 },
+                    clouds: { all: 75 },
+                    dt: 1605182400,
+                    sys: { type: 1, id: 1414, country: 'GB', sunrise: 1605161234, sunset: 1605199876 },
+                    timezone: 0,
+                    id: 2643743,
+                    name: 'London',
+                    cod: 200
+                };
+
+                document.getElementById('runDemoBtn').addEventListener('click', () => {
+                    renderWeather(demoData);
+                });
+        })();
+    </script>
+
+</body>
+</html>
